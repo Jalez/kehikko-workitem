@@ -25,7 +25,7 @@ async function main() {
     where: 'hosted',
     project: 'Preview',
     projectPath: '/preview',
-    epic: null,
+    space: [],
     theme: 'light',
     selection: [row.ref],
     visible: true,
