@@ -32,7 +32,7 @@ export function App() {
  * what the host draws (the header and the footer) is declared from it whole on every change.
  */
 export function Screen({ host, api = realApi, pressRef }: { host: Host; api?: Api; pressRef?: { current: (press: Press) => string | void } }) {
-  const { request, header, footer, ready, selection, openAddress, projectPath, epic, where, trackerAt, trackerBusy, visible } = host
+  const { request, header, footer, ready, selection, openAddress, projectPath, space, where, trackerAt, trackerBusy, visible } = host
   const server = useServerStanding()
   const cover = coverFor({ where, projectPath, server }, { project: true })
 
@@ -112,13 +112,15 @@ export function Screen({ host, api = realApi, pressRef }: { host: Host; api?: Ap
     refresh(ref)
   }, [cover, ref, refresh])
 
-  /* Nothing selected: the space's recent items, so the page is never empty of something to do. */
+  /* Nothing selected: the recent items of the space and every space under it (Root: the whole
+     project), so the page is never empty of something to do. One ask at every depth. */
+  const spaceKey = space.join('/')
   useEffect(() => {
     if (cover || ref) return
-    void request('tracker.get', epic ? { epic, parts: true } : { project: true })
+    void request('tracker.get', { space: spaceKey ? spaceKey.split('/') : [] })
       .then((answer) => setRecent(recentItems(readingOf(answer))))
       .catch(() => setRecent([]))
-  }, [cover, ref, epic, trackerAt, request])
+  }, [cover, ref, spaceKey, trackerAt, request])
 
   /* The words that say how long ago move only while somebody can see them. */
   useEffect(() => {
@@ -185,7 +187,7 @@ export function Screen({ host, api = realApi, pressRef }: { host: Host; api?: Ap
         {cover ? (
           <Cover state={cover} name="Work Item" onRetry={() => setNow(Date.now())} />
         ) : !ref ? (
-          <Empty recent={recent ?? []} now={now} pick={pick} where={epic ? 'this space' : 'this project'} />
+          <Empty recent={recent ?? []} now={now} pick={pick} where="this space" />
         ) : (
           <>
             {offline ? (

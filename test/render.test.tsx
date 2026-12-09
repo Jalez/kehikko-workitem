@@ -24,7 +24,7 @@ function host(rows: TrackerRow[], over: Partial<Host> = {}, refresh: unknown = {
     where: 'hosted',
     project: 'Thesis',
     projectPath: '/work/thesis',
-    epic: 'auth',
+    space: ['auth'],
     theme: 'light',
     selection: ['gh#5'],
     visible: true,
@@ -127,12 +127,22 @@ describe('one item', () => {
 })
 
 describe('nothing selected', () => {
+  /* One rule at every depth: the space's whole subtree, Root being the whole project. */
+  for (const space of [[], ['auth'], ['auth', 'sign-in', 'totp']]) {
+    test(`asks for the subtree of ${space.length ? space.join(' › ') : 'Root'}, said the same way`, async () => {
+      const h = host([change({ ref: 'gh#7', number: 7, title: 'Newest' })], { selection: [], space })
+      render(<Screen host={h.value} api={quietApi} />)
+      await waitFor(() => expect(screen.getByTestId('empty').textContent).toContain('Recently updated in this space'))
+      expect(h.asked.filter((a) => a.method === 'tracker.get').map((a) => a.params)).toEqual([{ space }])
+    })
+  }
+
   test("the space's recent items, one press from being shown and selected", async () => {
     const rows = [change({ ref: 'gh#7', number: 7, title: 'Newest', updatedAt: '2026-11-13T11:00:00.000Z' }), change({ ref: 'gh#6', number: 6, title: 'Older', updatedAt: '2026-11-01T00:00:00.000Z' })]
     const h = host(rows, { selection: [] })
     render(<Screen host={h.value} api={quietApi} />)
     await waitFor(() => expect(screen.getByTestId('empty').textContent).toContain('Recently updated in this space'))
-    expect(h.asked.find((a) => a.method === 'tracker.get')?.params).toEqual({ epic: 'auth', parts: true })
+    expect(h.asked.find((a) => a.method === 'tracker.get')?.params).toEqual({ space: ['auth'] })
     const buttons = screen.getAllByRole('button')
     expect(buttons[0]!.textContent).toContain('Newest')
     await act(async () => fireEvent.click(buttons[0]!))
