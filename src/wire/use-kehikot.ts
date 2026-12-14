@@ -15,7 +15,8 @@ export interface Host
   extends Pick<
     ProtocolHost,
     'where' | 'project' | 'projectPath' | 'theme' | 'request' | 'header' | 'footer' | 'ready' | 'selection' | 'openAddress' | 'visible'
-  > {
+  >,
+    Partial<Pick<ProtocolHost, 'drawsHeader' | 'headerPressed'>> {
   /**
    * The space the person stands in, by its ids, root first: `[]` is Root, a node like any other. What
    * this page lists is that space's whole subtree (`tracker.get { space }`), the same at every depth.
