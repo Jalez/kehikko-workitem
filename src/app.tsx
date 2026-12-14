@@ -1,8 +1,9 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { LIMITS, TRACKER_REFRESH_WITHIN_MS, trackerRefreshResult, type PressValue, type TrackerRow, type TrackerSource } from 'kehikot-module-protocol'
 import { HostRefused } from 'kehikot-module-protocol/client'
 import { Cover, coverFor, useServerStanding } from 'kehikot-module-protocol/client/react'
+import { HeaderFallback, headerFallbackShows } from 'kehikot-module-protocol/client/header-fallback'
 
 import { clockOf, itemFrom, linkedRefs, offlineLine, readingOf, recentItems, type ItemState } from '@/item/reading.ts'
 import { Pictures, browserIo } from '@/item/pictures.ts'
@@ -15,8 +16,6 @@ import { useKehikot, type Host } from '@/wire/use-kehikot'
 
 type Press = { item: string; value?: PressValue }
 
-/* Drawn only when no host frames the page (the host draws the menus otherwise), so loaded only then. */
-const HeaderMenus = lazy(() => import('@/components/header-menus').then((m) => ({ default: m.HeaderMenus })))
 
 /** How often the "3 min ago" words move, while the page is on screen. */
 const TICK_MS = 30_000
@@ -175,12 +174,10 @@ export function Screen({ host, api = realApi, pressRef }: { host: Host; api?: Ap
 
   return (
     <div data-kehikot-page className="flex h-screen flex-col text-sm">
-      {where === 'unhosted' ? (
+      {headerFallbackShows(host, { whileListening: false }) ? (
         <header className="flex min-h-9 shrink-0 items-center gap-2 border-b px-2 py-1">
           <span className="text-xs font-medium">Work Item</span>
-          <Suspense fallback={null}>
-            <HeaderMenus items={headerNow} onPress={press} />
-          </Suspense>
+          <HeaderFallback host={host} items={headerNow} onPress={press} align="left" className="relative shrink-0" />
         </header>
       ) : null}
       <main className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto p-3">
