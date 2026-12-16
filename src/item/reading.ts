@@ -129,6 +129,3 @@ export const PIPELINE_WORDS = {
   skipped: 'Checks skipped',
   manual: 'Checks waiting for a person',
 } as const
-
-/** The tracker's host as a person names it: `github.com`, `gitlab.example.org`. */
-export const hostName = (row: TrackerRow) => row.host

@@ -80,8 +80,6 @@ const comments: TrackerComment[] = [
   },
 ]
 
-export const PREVIEW_NOW = Date.parse(day(20, 12))
-
 export const previewRow: TrackerRow = {
   ref: 'gl#5',
   tracker: 'gitlab',
