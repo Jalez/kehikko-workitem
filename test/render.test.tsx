@@ -1,3 +1,4 @@
+import { journeys } from '../behaviour/steps.ts'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
@@ -7,6 +8,8 @@ import { Screen } from '../src/app.tsx'
 import type { Api } from '../src/wire/api.ts'
 import type { Host } from '../src/wire/use-kehikot.ts'
 import { change, pipelineChecks } from '../dev/fixtures.ts'
+
+const { journey, runJourneys } = journeys('render.test.tsx.feature')
 
 afterEach(cleanup)
 
@@ -60,9 +63,10 @@ function host(rows: TrackerRow[], over: Partial<Host> = {}, refresh: unknown = {
 const quietApi: Api = { shown: () => Promise.resolve() }
 
 describe('one item', () => {
-  test('is drawn from the reading at once, with its description, people, checks, links and discussion', async () => {
+  journey('I select a change', 'I see details and related issues while it refreshes', async function* () {
     const h = host([change(), change({ ref: 'gh#3', number: 3, kind: 'issue', title: 'The issue it closes', detail: undefined })])
     render(<Screen host={h.value} api={quietApi} />)
+    yield
     await waitFor(() => expect(screen.getByTestId('title').textContent).toBe('Read one item without a browser'))
     expect(screen.getByTestId('state').textContent).toBe('Open')
     expect(screen.getByTestId('facts').textContent).toContain('v1')
@@ -75,16 +79,17 @@ describe('one item', () => {
     expect(h.asked.filter((a) => a.method === 'tracker.refresh')).toHaveLength(1)
   })
 
-  test('raw HTML in a description is words, and a link goes to the host', async () => {
+  journey('I read Markdown with raw HTML', 'markup stays inert and links go through the host', async function* () {
     const h = host([change({ detail: { ...change().detail!, body: '<script>alert(1)</script>\n\nSee [docs](https://example.org/docs).' } })])
     const { container } = render(<Screen host={h.value} api={quietApi} />)
+    yield
     await waitFor(() => screen.getByText('docs'))
     expect(container.querySelector('script')).toBeNull()
     fireEvent.click(screen.getByText('docs'))
     expect(h.opened).toEqual(['https://example.org/docs'])
   })
 
-  test('a long thread shows the newest first page, and more on a press', async () => {
+  journey('I request older comments', 'the discussion expands beyond the newest page', async function* () {
     const comments = Array.from({ length: 45 }, (_, i) => ({
       id: String(i),
       kind: 'comment' as const,
@@ -95,6 +100,7 @@ describe('one item', () => {
     }))
     const h = host([change({ detail: { ...change().detail!, comments, commentCount: 60 } })])
     render(<Screen host={h.value} api={quietApi} />)
+    yield
     await waitFor(() => expect(screen.getAllByTestId('comment')).toHaveLength(20))
     expect(screen.getAllByTestId('comment').at(-1)!.textContent).toContain('comment 44')
     fireEvent.click(screen.getByText(/Show 20 earlier/))
@@ -105,16 +111,18 @@ describe('one item', () => {
     expect(h.opened).toEqual(['https://github.com/owner/repo/pull/5'])
   })
 
-  test('offline: what was read stays, and says when it was read', async () => {
+  journey('the tracker goes offline', 'the last reading remains with its time', async function* () {
     const h = host([change()], {}, { outcome: 'failed', at: null, why: 'github.com could not be reached from this machine.' })
     render(<Screen host={h.value} api={quietApi} />)
+    yield
     await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/^Offline: showing what was read at /))
     expect(screen.getByTestId('title')).toBeDefined()
   })
 
-  test('an item the tracker does not have says so', async () => {
+  journey('I select an unknown item', 'the page explains its absence', async function* () {
     const h = host([], { selection: ['gh#404'] })
     render(<Screen host={h.value} api={quietApi} />)
+    yield
     await waitFor(() => expect(screen.getByTestId('missing').textContent).toContain('no item under that reference'))
   })
 
@@ -137,10 +145,11 @@ describe('nothing selected', () => {
     })
   }
 
-  test("the space's recent items, one press from being shown and selected", async () => {
+  journey('I select a recent item', 'the space selection follows', async function* () {
     const rows = [change({ ref: 'gh#7', number: 7, title: 'Newest', updatedAt: '2026-11-13T11:00:00.000Z' }), change({ ref: 'gh#6', number: 6, title: 'Older', updatedAt: '2026-11-01T00:00:00.000Z' })]
     const h = host(rows, { selection: [] })
     render(<Screen host={h.value} api={quietApi} />)
+    yield
     await waitFor(() => expect(screen.getByTestId('empty').textContent).toContain('Recently updated in this space'))
     expect(h.asked.find((a) => a.method === 'tracker.get')?.params).toEqual({ space: ['auth'] })
     const buttons = screen.getAllByRole('button')
@@ -181,9 +190,10 @@ describe('the pipeline', () => {
     expect(screen.queryByTestId('stage-jobs')).toBeNull()
   })
 
-  test('a badge is a button that opens its jobs in place, failed first, and a job opens through the host', async () => {
+  journey('I press a pipeline stage', 'its jobs appear', async function* () {
     const h = host([withChecks()])
     render(<Screen host={h.value} api={quietApi} />)
+    yield
     await waitFor(() => screen.getByTestId('checks'))
     const badge = screen.getAllByTestId('stage')[0]!
     expect(badge.tagName).toBe('BUTTON')
@@ -229,9 +239,10 @@ const PNG_B64 = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 
 const withBody = (body: string, over: Partial<TrackerRow> = {}) => change({ ...over, detail: { ...change().detail!, body } })
 
 describe('approvals', () => {
-  test('are shown as "1 of 2" when the tracker has a rule, and not at all when it has none', async () => {
+  journey('I inspect required approvals', 'the reviewer count shows progress', async function* () {
     const some = change({ detail: { ...change().detail!, approvals: { given: 1, required: 2 } } })
     const { unmount } = render(<Screen host={host([some]).value} api={quietApi} />)
+    yield
     await waitFor(() => screen.getByTestId('facts'))
     expect(screen.getByTestId('facts').textContent).toContain('Approvals1 of 2')
     unmount()
@@ -258,9 +269,10 @@ describe('the discussion', () => {
   ]
   const thread = () => change({ detail: { ...change().detail!, comments, commentCount: comments.length } })
 
-  test('folds a bot\'s six reports into the newest, as one line with its gist, and shows a person\'s review comment as a card', async () => {
+  journey('I open a repetitive bot thread', 'similar reports fold together', async function* () {
     const h = host([thread()])
     render(<Screen host={h.value} api={quietApi} />)
+    yield
     await waitFor(() => screen.getByTestId('discussion'))
     expect(screen.getAllByTestId('folded')).toHaveLength(1)
     expect(screen.getAllByTestId('folded-comment')).toHaveLength(1)
@@ -281,20 +293,22 @@ describe('the discussion', () => {
     expect(card.textContent).not.toContain('Important:')
   })
 
-  test('the file chip shows the path short, the whole of it on hover, and opens the comment through the host', async () => {
+  journey('I inspect a file chip', 'the full path remains available', async function* () {
     const h = host([thread()])
     render(<Screen host={h.value} api={quietApi} />)
     const chip = await screen.findByTestId('file-chip')
+    yield
     expect(chip.textContent).toBe('apps/…/use-token-removal.ts')
     expect(chip.getAttribute('title')).toBe('apps/web/src/features/tokens/use-token-removal.ts')
     fireEvent.click(chip)
     expect(h.opened).toEqual(['https://gitlab.example.org/o/r/-/merge_requests/5#note_1'])
   })
 
-  test('a folded comment opens to its whole text with a press', async () => {
+  journey('I expand a long comment', 'its full text appears', async function* () {
     render(<Screen host={host([thread()]).value} api={quietApi} />)
     const line = await screen.findByTestId('folded-comment')
     fireEvent.click(line.querySelector('button[aria-expanded]')!)
+    yield
     expect(screen.getByTestId('folded-body').textContent).toContain('Coverage 96.5%')
   })
 })
@@ -332,7 +346,7 @@ describe('pictures', () => {
   const url = 'https://github.com/owner/repo/assets/1/shot.png'
   const md = (u = url) => `Look:\n\n![the screenshot](${u})`
 
-  test('are fetched through the host, never loaded by the page, and keep their alt text', async () => {
+  journey('I view embedded pictures', 'the host fetches them', async function* () {
     imageAnswer = () => ({ outcome: 'image', mime: 'image/png', base64: PNG_B64 })
     const h = host([withBody(md())])
     const { container } = render(<Screen host={h.value} api={quietApi} />)
@@ -341,6 +355,7 @@ describe('pictures', () => {
       if (!found) throw new Error('not yet')
       return found
     })
+    yield
     expect(img.getAttribute('alt')).toBe('the screenshot')
     expect(img.getAttribute('src')).toStartWith('blob:')
     expect(h.asked.filter((a) => a.method === 'tracker.image')).toEqual([{ method: 'tracker.image', params: { ref: 'gh#5', url } }])
@@ -356,11 +371,12 @@ describe('pictures', () => {
     expect(asked).toBe(new URL('/uploads/abc/shot.png', change().url).href)
   })
 
-  test('what the host will not fetch is its alt text once, a link naming its host on hover, opened through the host', async () => {
+  journey('a picture is refused', 'its alternative text remains', async function* () {
     imageAnswer = () => ({ outcome: 'declined', why: 'host' })
     const h = host([withBody(md('https://tracker.example.net/pixel.png'))])
     render(<Screen host={h.value} api={quietApi} />)
     const link = await screen.findByTestId('picture-link')
+    yield
     expect(link.textContent).toBe('the screenshot')
     expect(link.parentElement!.textContent).toBe('the screenshot')
     expect(link.getAttribute('title')).toContain('tracker.example.net')
@@ -410,14 +426,31 @@ describe('pictures', () => {
     expect(h.asked.some((a) => a.method === 'tracker.image')).toBe(false)
   })
 
-  test('a thumbnail opens a full-size view that Escape closes', async () => {
+  journey('I open a thumbnail', 'Escape closes the full-size view', async function* () {
     imageAnswer = () => ({ outcome: 'image', mime: 'image/png', base64: PNG_B64 })
     render(<Screen host={host([withBody(md())]).value} api={quietApi} />)
     const open = await screen.findByRole('button', { name: 'Open image: the screenshot' })
     fireEvent.click(open)
     const dialog = await screen.findByRole('dialog')
+    yield
     expect(dialog.querySelector('[data-testid="lightbox-image"]')?.getAttribute('alt')).toBe('the screenshot')
     fireEvent.keyDown(dialog, { key: 'Escape' })
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 })
+
+journey('I switch items and press Refresh', 'the tracker refreshes only the item now shown', async function* () {
+  const h = host([change(), change({ ref: 'gh#6', number: 6, title: 'Second change' })], { selection: ['gh#5', 'gh#6'] })
+  const pressRef: NonNullable<Parameters<typeof Screen>[0]['pressRef']> = { current: () => undefined }
+  render(<Screen host={h.value} api={quietApi} pressRef={pressRef} />)
+  await screen.findByTestId('title')
+  await act(async () => { pressRef.current({ item: 'item', value: 'gh#6' }) })
+  await screen.findByText('Second change')
+  const before = h.asked.length
+  await act(async () => { pressRef.current({ item: 'refresh' }) })
+  yield
+  expect(screen.getByTestId('title').textContent).toBe('Second change')
+  expect(h.asked.slice(before).filter(a => a.method === 'tracker.refresh').map(a => a.params.refs)).toEqual([['gh#6']])
+})
+
+runJourneys()

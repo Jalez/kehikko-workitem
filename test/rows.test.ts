@@ -1,3 +1,4 @@
+import { journeys } from '../behaviour/steps.ts'
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -8,9 +9,12 @@ import { footerItems, headerItems } from '../src/rows.ts'
 import { rowStates } from '../dev/rows-states.ts'
 import { NOW, change } from '../dev/fixtures.ts'
 
+const { journey, runJourneys } = journeys('rows.test.ts.feature')
+
 describe('the header: how it is set up, and what to do', () => {
-  test('Refresh, and Open on the tracker carried by the host', () => {
+  journey('I inspect the header', 'Open targets the selected tracker item', function* () {
     const items = headerItems({ selected: ['gh#5'], shown: 'gh#5', row: change(), refreshing: false })
+    yield
     expect(items.map((i) => i.id)).toEqual(['refresh', 'open'])
     const open = items.find((i) => i.id === 'open')
     expect(open).toMatchObject({ kind: 'run', label: 'Open on github.com', open: 'https://github.com/owner/repo/pull/5' })
@@ -53,3 +57,5 @@ describe('kehikot.rows.json', () => {
     for (const state of rowStates()) expect(rowsAdvice(state.header, state.footer, { state: state.state })).toEqual([])
   })
 })
+
+runJourneys()

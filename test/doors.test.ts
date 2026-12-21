@@ -1,3 +1,4 @@
+import { journeys } from '../behaviour/steps.ts'
 import { describe, expect, test } from 'bun:test'
 
 import { WELL_KNOWN } from 'kehikot-module-protocol'
@@ -7,6 +8,8 @@ import { ID } from '../manifest.ts'
 import { MOST_PROJECTS, readShown, writeShown } from '../shown.ts'
 import { shownOf } from '../src/item/shown.ts'
 import { change } from '../dev/fixtures.ts'
+
+const { journey, runJourneys } = journeys('doors.test.ts.feature')
 
 const none = new URLSearchParams()
 
@@ -44,8 +47,10 @@ describe('the doors', () => {
     expect(readShown('/work/a')).toBeNull()
   })
 
-  test('shown_item says what the person is looking at, and says so when it is nothing', () => {
-    expect(rpc('tools/list').result?.tools?.map((one) => one.name)).toEqual(['shown_item'])
+  journey('an agent asks for the shown item', 'the tool reports what I see', function* () {
+    const observed = rpc('tools/list').result?.tools?.map((one) => one.name)
+    yield
+    expect(observed).toEqual(['shown_item'])
     expect(rpc('tools/call', { name: 'shown_item', arguments: { project: '/work/b' } }).result?.content?.[0]?.text).toContain('showing nothing')
     writeShown('/work/b', shownOf(change(), 'Offline: showing what was read at 12:03'))
     const said = JSON.parse(rpc('tools/call', { name: 'shown_item', arguments: { project: '/work/b' } }).result!.content![0]!.text)
@@ -71,3 +76,5 @@ describe('the doors', () => {
     expect(readShown(`/work/many-${MOST_PROJECTS}`)).not.toBeNull()
   })
 })
+
+runJourneys()
