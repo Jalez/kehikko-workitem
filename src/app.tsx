@@ -16,7 +16,6 @@ import { useKehikot, type Host } from '@/wire/use-kehikot'
 
 type Press = { item: string; value?: PressValue }
 
-
 /** How often the "3 min ago" words move, while the page is on screen. */
 const TICK_MS = 30_000
 
@@ -26,33 +25,43 @@ export function App() {
   return <Screen host={host} pressRef={pressed} />
 }
 
-/**
- * The whole page, from a plain `Host`, so a test draws it with a fake one. All the state is here;
- * what the host draws (the header and the footer) is declared from it whole on every change.
- */
-export function Screen({ host, api = realApi, pressRef }: { host: Host; api?: Api; pressRef?: { current: (press: Press) => string | void } }) {
-  const { request, header, footer, ready, selection, openAddress, projectPath, space, where, trackerAt, trackerBusy, visible } = host
-  const server = useServerStanding()
-  const cover = coverFor({ where, projectPath, server }, { project: true })
+type CoverState = ReturnType<typeof coverFor>
 
-  /* Which item: one of the selected refs (the header's switch picks among several), else the one
-     picked here from the recent list when the host would not take it as the selection. */
-  const [chosen, setChosen] = useState<string | null>(null)
-  const [picked, setPicked] = useState<string | null>(null)
-  const ref = selection.length ? (chosen && selection.includes(chosen) ? chosen : selection[0]!) : picked
+function useRefresh(request: Host['request'], ref: string | null, cover: CoverState) {
+  const [refreshing, setRefreshing] = useState(false)
+  const [refreshFailed, setRefreshFailed] = useState<string | null>(null)
 
+  /* Brought up to date in the background, once per item opened; Refresh asks again. */
+  const refresh = useCallback(
+    (which: string) => {
+      setRefreshing(true)
+      void request('tracker.refresh', { refs: [which] }, { within: TRACKER_REFRESH_WITHIN_MS })
+        .then((answer) => {
+          const result = trackerRefreshResult.safeParse(answer)
+          setRefreshFailed(result.success && result.data.outcome === 'failed' ? result.data.why || 'The tracker could not be read.' : null)
+        })
+        .catch(() => {})
+        .finally(() => setRefreshing(false))
+    },
+    [request],
+  )
+  const refreshedFor = useRef<string | null>(null)
+  useEffect(() => {
+    if (cover || !ref || refreshedFor.current === ref) return
+    refreshedFor.current = ref
+    setRefreshFailed(null)
+    refresh(ref)
+  }, [cover, ref, refresh])
+
+  return { refresh, refreshing, refreshFailed }
+}
+
+function useTracker({ request, space, trackerAt }: Host, ref: string | null, cover: CoverState) {
   const [item, setItem] = useState<ItemState | null>(null)
   const [sources, setSources] = useState<readonly TrackerSource[]>([])
   const [linked, setLinked] = useState<ReadonlyMap<string, TrackerRow>>(new Map())
   const [recent, setRecent] = useState<readonly TrackerRow[] | null>(null)
-  const [refreshing, setRefreshing] = useState(false)
-  const [refreshFailed, setRefreshFailed] = useState<string | null>(null)
   const [refused, setRefused] = useState<string | null>(null)
-  const [now, setNow] = useState(() => Date.now())
-
-  /* The pictures in the item's text: asked of the host, a few at a time, a dozen decoded at once. */
-  const pictures = useMemo(() => new Pictures(browserIo((method, params) => request(method, params))), [request])
-  useEffect(() => () => pictures.clear(), [pictures, ref])
 
   const shown = item && item.ref === ref ? item : null
   const row = shown?.at === 'shown' ? shown.row : null
@@ -89,27 +98,7 @@ export function Screen({ host, api = realApi, pressRef }: { host: Host; api?: Ap
       .catch(() => {})
   }, [cover, linkKey, trackerAt, request])
 
-  /* Brought up to date in the background, once per item opened; Refresh asks again. */
-  const refresh = useCallback(
-    (which: string) => {
-      setRefreshing(true)
-      void request('tracker.refresh', { refs: [which] }, { within: TRACKER_REFRESH_WITHIN_MS })
-        .then((answer) => {
-          const result = trackerRefreshResult.safeParse(answer)
-          setRefreshFailed(result.success && result.data.outcome === 'failed' ? result.data.why || 'The tracker could not be read.' : null)
-        })
-        .catch(() => {})
-        .finally(() => setRefreshing(false))
-    },
-    [request],
-  )
-  const refreshedFor = useRef<string | null>(null)
-  useEffect(() => {
-    if (cover || !ref || refreshedFor.current === ref) return
-    refreshedFor.current = ref
-    setRefreshFailed(null)
-    refresh(ref)
-  }, [cover, ref, refresh])
+  const { refresh, refreshing, refreshFailed } = useRefresh(request, ref, cover)
 
   /* Nothing selected: the recent items of the space and every space under it (Root: the whole
      project), so the page is never empty of something to do. One ask at every depth. */
@@ -121,6 +110,33 @@ export function Screen({ host, api = realApi, pressRef }: { host: Host; api?: Ap
       .catch(() => setRecent([]))
   }, [cover, ref, spaceKey, trackerAt, request])
 
+  const offline = row ? offlineLine(row, sources, refreshFailed, clockOf) : null
+
+  return { shown, row, linked, recent, refused, offline, refresh, refreshing }
+}
+
+type ScreenProps = { host: Host; api?: Api; pressRef?: { current: (press: Press) => string | void } }
+
+function useScreen({ host, api = realApi, pressRef }: ScreenProps) {
+  const { request, header, footer, ready, selection, openAddress, projectPath, where, trackerBusy, visible } = host
+  const server = useServerStanding()
+  const cover = coverFor({ where, projectPath, server }, { project: true })
+
+  /* Which item: one of the selected refs (the header's switch picks among several), else the one
+     picked here from the recent list when the host would not take it as the selection. */
+  const [chosen, setChosen] = useState<string | null>(null)
+  const [picked, setPicked] = useState<string | null>(null)
+  const ref = selection.length ? (chosen && selection.includes(chosen) ? chosen : selection[0]!) : picked
+
+  const [now, setNow] = useState(() => Date.now())
+
+  /* The pictures in the item's text: asked of the host, a few at a time, a dozen decoded at once. */
+  const pictures = useMemo(() => new Pictures(browserIo((method, params) => request(method, params))), [request])
+  useEffect(() => () => pictures.clear(), [pictures, ref])
+
+  const tracker = useTracker(host, ref, cover)
+  const { shown, row, recent, offline, refresh, refreshing } = tracker
+
   /* The words that say how long ago move only while somebody can see them. */
   useEffect(() => {
     if (!visible) return
@@ -128,8 +144,6 @@ export function Screen({ host, api = realApi, pressRef }: { host: Host; api?: Ap
     const timer = setInterval(() => setNow(Date.now()), TICK_MS)
     return () => clearInterval(timer)
   }, [visible])
-
-  const offline = row ? offlineLine(row, sources, refreshFailed, clockOf) : null
 
   /* The host's cover stays up until there is something true to draw: the item or why not, or the
      recent list. Never a blank page and never a flash of one. */
@@ -172,6 +186,13 @@ export function Screen({ host, api = realApi, pressRef }: { host: Host; api?: Ap
     void api.shown(projectPath, row ? shownOf(row, offline) : null).catch(() => {})
   }, [api, projectPath, cover, row, offline])
 
+  return { cover, ref, tracker, now, setNow, pick, open, busy, pictures, headerNow, press }
+}
+
+export function Screen(props: ScreenProps) {
+  const { host } = props
+  const { cover, ref, tracker, now, setNow, pick, open, busy, pictures, headerNow, press } = useScreen(props)
+  const { recent, offline, refused, shown, linked } = tracker
   return (
     <div data-kehikot-page className="flex h-screen flex-col text-sm">
       {headerFallbackShows(host, { whileListening: false }) ? (
