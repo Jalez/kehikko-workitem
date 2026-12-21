@@ -32,6 +32,7 @@
     "micromark-extension-gfm": "^3.0.0"
   },
   "devDependencies": {
+    "journey-protocol": "git+https://github.com/Jalez/kehikko-protocol.git#v2.205.1",
     "@happy-dom/global-registrator": "^20.11.6",
     "@tailwindcss/vite": "^4.3.3",
     "@testing-library/react": "^16.3.2",
